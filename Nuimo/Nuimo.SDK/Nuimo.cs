@@ -51,10 +51,25 @@ namespace Nuimo.SDK
 
 		public bool Connected { get { return _nuimo != null; } }
 
+		private async Task<GattCharacteristic> GetCharacteristicAsync(Guid serviceId, Guid characteristicId)
+		{
+			if (_nuimo == null)
+				throw new InvalidOperationException("Connect to the Nuimo before accessing Bluetooth services.");
+
+			var services = await _nuimo.GetGattServicesForUuidAsync(serviceId);
+			if (services.Status != GattCommunicationStatus.Success || services.Services.Count == 0)
+				throw new InvalidOperationException($"Nuimo service {serviceId} unavailable ({services.Status}).");
+
+			var result = await services.Services[0].GetCharacteristicsForUuidAsync(characteristicId);
+			if (result.Status != GattCommunicationStatus.Success || result.Characteristics.Count == 0)
+				throw new InvalidOperationException($"Nuimo characteristic {characteristicId} unavailable ({result.Status}).");
+
+			return result.Characteristics[0];
+		}
+
 		public async Task<byte> GetBatteryStatus()
 		{
-			var batteryService = _nuimo.GetGattService(Constants.Services.Battery);
-			var characteristic = batteryService.GetCharacteristics(Constants.Characteristics.Battery)[0];
+			var characteristic = await GetCharacteristicAsync(Constants.Services.Battery, Constants.Characteristics.Battery);
 			var readResult = await characteristic.ReadValueAsync();
 
 			var value = readResult.Value.ToArray();
@@ -63,8 +78,7 @@ namespace Nuimo.SDK
 
 		public async Task<string> GetDeviceInformation()
 		{
-			var devuceInfoService = _nuimo.GetGattService(Constants.Services.DeviceInformation);
-			var characteristic = devuceInfoService.GetCharacteristics(Constants.Characteristics.DeviceInformation)[0];
+			var characteristic = await GetCharacteristicAsync(Constants.Services.DeviceInformation, Constants.Characteristics.DeviceInformation);
 			var readResult = await characteristic.ReadValueAsync();
 
 			var value = Encoding.UTF8.GetString(readResult.Value.ToArray());
@@ -73,8 +87,7 @@ namespace Nuimo.SDK
 
 		public async Task<LED> GetLEDMatrix()
 		{
-			var ledMatrixService = _nuimo.GetGattService(Constants.Services.LEDMatrix);
-			var characteristic = ledMatrixService.GetCharacteristics(Constants.Characteristics.LEDMatrix)[0];
+			var characteristic = await GetCharacteristicAsync(Constants.Services.LEDMatrix, Constants.Characteristics.LEDMatrix);
 			var readResult = await characteristic.ReadValueAsync();
 
 			return LED.FromByteArrary(readResult.Value.ToArray());
@@ -82,8 +95,7 @@ namespace Nuimo.SDK
 
 		public async Task SetLEDMatrix(string characterMatrix, byte brightness = 0x7F, byte timeout = 0x64)
 		{
-			var ledMatrixService = _nuimo.GetGattService(Constants.Services.LEDMatrix);
-			var characteristic = ledMatrixService.GetCharacteristics(Constants.Characteristics.LEDMatrix)[0];
+			var characteristic = await GetCharacteristicAsync(Constants.Services.LEDMatrix, Constants.Characteristics.LEDMatrix);
 
 			LED led = new LED(characterMatrix, brightness, timeout);
 			byte[] buffer = led.ToByteArrary();
